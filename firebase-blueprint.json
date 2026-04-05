@@ -1,0 +1,40 @@
+{
+  "entities": {
+    "Room": {
+      "title": "Giveaway Room",
+      "description": "A giveaway room created by a host.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "description": "Title of the giveaway" },
+        "hostEmail": { "type": "string", "format": "email", "description": "Email of the host" },
+        "duration": { "type": "number", "description": "Duration in minutes" },
+        "numWinners": { "type": "number", "description": "Number of winners to pick" },
+        "status": { "type": "string", "enum": ["open", "closed", "spinning", "finished"], "description": "Current status of the room" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When the room was created" },
+        "expiresAt": { "type": "string", "format": "date-time", "description": "When entries close" },
+        "winners": { "type": "array", "items": { "type": "string" }, "description": "List of winning usernames" }
+      },
+      "required": ["title", "hostEmail", "duration", "numWinners", "status", "createdAt", "expiresAt"]
+    },
+    "Participant": {
+      "title": "Participant",
+      "description": "A participant in a giveaway.",
+      "type": "object",
+      "properties": {
+        "username": { "type": "string", "description": "X username (@handle)" },
+        "timestamp": { "type": "string", "format": "date-time", "description": "When they joined" }
+      },
+      "required": ["username", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/rooms/{roomId}": {
+      "schema": "Room",
+      "description": "Collection of giveaway rooms"
+    },
+    "/rooms/{roomId}/participants/{participantId}": {
+      "schema": "Participant",
+      "description": "Participants within a specific room"
+    }
+  }
+}

@@ -1,0 +1,110 @@
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: rooms
+// Document ID: roomId (nanoid)
+// Fields:
+//   - title: string (required, 1-100 chars)
+//   - hostEmail: string (required, email format)
+//   - hostUid: string (required, owner)
+//   - duration: number (required, 1-60 mins)
+//   - numWinners: number (required, 1-100)
+//   - status: string (required, enum: open, closed, spinning, finished)
+//   - createdAt: timestamp (required)
+//   - expiresAt: timestamp (required)
+//   - winners: list (optional, strings)
+//
+// Collection: rooms/{roomId}/participants
+// Document ID: participantId (uid)
+// Fields:
+//   - username: string (required, 1-50 chars, starts with @)
+//   - timestamp: timestamp (required)
+//
+// ===============================================================
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isRoomHost(roomId) {
+      return isAuthenticated() && (
+        request.auth.uid == get(/databases/$(database)/documents/rooms/$(roomId)).data.hostUid ||
+        isAdmin()
+      );
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && (
+        (request.auth.token.email == "okedereenoch@gmail.com" && request.auth.token.email_verified == true)
+      );
+    }
+
+    function isValidRoom(data) {
+      return data.keys().hasAll(['title', 'hostEmail', 'hostUid', 'duration', 'numWinners', 'status', 'createdAt', 'expiresAt']) &&
+             data.title is string && data.title.size() > 0 && data.title.size() <= 100 &&
+             data.hostEmail is string && data.hostEmail.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$") &&
+             data.duration is number && data.duration >= 1 && data.duration <= 60 &&
+             data.numWinners is number && data.numWinners >= 1 && data.numWinners <= 100 &&
+             data.status in ['open', 'closed', 'spinning', 'finished'] &&
+             data.createdAt is timestamp &&
+             data.expiresAt is timestamp &&
+             (!('winners' in data) || data.winners is list);
+    }
+
+    function isValidParticipant(data) {
+      return data.keys().hasAll(['username', 'timestamp']) &&
+             data.username is string && data.username.size() >= 2 && data.username.size() <= 50 &&
+             data.username.matches("^@.*") &&
+             data.timestamp is timestamp;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /rooms/{roomId} {
+      // Anyone can read room info to join
+      allow read: if true; 
+      
+      // Only authenticated users can create rooms
+      allow create: if isAuthenticated() && 
+                    isValidRoom(request.resource.data) && 
+                    request.resource.data.hostUid == request.auth.uid;
+      
+      // Only the host or admin can update the room
+      allow update: if isRoomHost(roomId) && 
+                    isValidRoom(request.resource.data) &&
+                    request.resource.data.hostUid == resource.data.hostUid &&
+                    request.resource.data.createdAt == resource.data.createdAt;
+      
+      // Participants subcollection
+      match /participants/{participantId} {
+        // Anyone can see participants list (live feed)
+        allow read: if true;
+        
+        // Anyone can join as long as room is open, OR the host is creating them (for demo/manual)
+        allow create: if (get(/databases/$(database)/documents/rooms/$(roomId)).data.status == 'open' || isRoomHost(roomId)) &&
+                      isValidParticipant(request.resource.data);
+        
+        // Only host or admin can remove participants
+        allow delete: if isRoomHost(roomId);
+        
+        // No updates allowed for participants
+        allow update: if false;
+      }
+    }
+  }
+}
